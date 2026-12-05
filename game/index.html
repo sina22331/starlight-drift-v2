@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Drift II — The Far Lanterns</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #050914;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8f2ff; }
+  #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: fixed; background: rgba(6, 12, 28, 0.72); border: 1px solid rgba(125, 211, 252, 0.28);
+    border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(3px); }
+  .panel h2 { font-size: 12px; letter-spacing: 0.14em; color: #7dd3fc; margin-bottom: 6px; font-weight: 700; }
+
+  /* Top left: title, clock, chart progress and the site list. */
+  #chartPanel { top: 12px; left: 12px; width: 248px; }
+  #gameTitle { font-size: 17px; font-weight: 800; letter-spacing: 0.08em; color: #fff; }
+  #gameTitle span { color: #fde68a; }
+  #solClock { font-size: 12px; color: #a5f3ff; margin: 2px 0 8px; letter-spacing: 0.1em; }
+  #chartBar { height: 8px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
+  #chartFill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #fde68a); transition: width 0.4s; }
+  #chartText { font-size: 11px; color: #bae6fd; margin: 4px 0 6px; letter-spacing: 0.08em; }
+  .chart-row { display: flex; gap: 6px; align-items: baseline; padding: 2px 4px; border-radius: 5px;
+    font-size: 13px; cursor: pointer; }
+  .chart-row:hover { background: rgba(125, 211, 252, 0.14); }
+  .chart-row.active { background: rgba(253, 230, 138, 0.18); outline: 1px solid rgba(253, 230, 138, 0.5); }
+  .chart-row.deep { color: #fda4af; }
+  .chart-mark { width: 14px; flex: none; text-align: center; }
+  .chart-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chart-dist { color: #94a3b8; font-size: 11px; white-space: nowrap; }
+
+  /* Top right: the resource figures. */
+  #resPanel { top: 12px; right: 12px; width: 230px; text-align: right; }
+  #fuelBar { height: 10px; background: rgba(255,255,255,0.12); border-radius: 5px; overflow: hidden; margin: 2px 0 4px; }
+  #fuelFill { height: 100%; width: 100%; background: linear-gradient(90deg, #22d3ee, #34d399); }
+  #fuelFill.low { background: linear-gradient(90deg, #f97316, #ef4444); }
+  #fuelText { font-size: 12px; color: #a5f3ff; letter-spacing: 0.06em; }
+  .res-row { display: flex; justify-content: space-between; font-size: 15px; padding: 3px 0; }
+  .res-row .res-label { color: #94a3b8; letter-spacing: 0.08em; font-size: 12px; }
+  .res-row .res-value { font-weight: 800; font-size: 18px; color: #fff; }
+  #resCredits { color: #fde68a !important; }
+  #musicBtn { margin-top: 6px; background: none; border: 1px solid rgba(125,211,252,0.4); color: #bae6fd;
+    border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; letter-spacing: 0.08em; }
+
+  /* Bottom left: the discovery log. */
+  #logPanel { left: 12px; bottom: 12px; width: 430px; max-width: 46vw; }
+  #logList { display: flex; flex-direction: column; gap: 2px; }
+  .log-row { font-size: 13px; line-height: 1.35; display: flex; gap: 8px; }
+  .log-sol { color: #fde68a; flex: none; font-size: 11px; padding-top: 1px; }
+
+  /* Bottom right: contracts and controls. */
+  #contractPanel { right: 12px; bottom: 12px; width: 270px; }
+  .contract-row { padding: 5px 0; border-top: 1px solid rgba(125,211,252,0.15); }
+  .contract-row:first-of-type { border-top: none; }
+  .contract-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
+  .contract-reward { color: #fde68a; }
+  .contract-desc { font-size: 12px; color: #94a3b8; margin: 1px 0 4px; }
+  .contract-bar { height: 5px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+  .contract-bar div { height: 100%; background: #38bdf8; }
+  .contract-prog { font-size: 11px; color: #bae6fd; text-align: right; margin-top: 2px; }
+  #controlsHint { margin-top: 8px; font-size: 11px; color: #7d8aa5; line-height: 1.5; }
+
+  /* Centre banner for discoveries. */
+  #banner { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); text-align: center;
+    background: rgba(6, 12, 28, 0.82); border: 1px solid rgba(253, 230, 138, 0.55); border-radius: 12px;
+    padding: 12px 26px; max-width: 640px; }
+  #bannerTitle { font-size: 21px; font-weight: 800; letter-spacing: 0.12em; color: #fde68a; }
+  #bannerSub { font-size: 13px; color: #e8f2ff; margin-top: 3px; }
+  .banner-pop { animation: bannerIn 0.45s ease-out; }
+  @keyframes bannerIn { from { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(0.97); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+
+  /* Dock panel. */
+  #dockPanel { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px; z-index: 5;
+    background: rgba(6, 14, 32, 0.94); border-color: rgba(125, 211, 252, 0.5); }
+  #dockPanel h2 { font-size: 15px; }
+  #dockClose { position: absolute; top: 8px; right: 10px; background: none; border: none; color: #94a3b8;
+    font-size: 18px; cursor: pointer; }
+  .dock-action { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 0; border-top: 1px solid rgba(125,211,252,0.15); font-size: 13px; }
+  .dock-action button, #deepBtn { background: #0ea5e9; color: #fff; border: none; border-radius: 7px;
+    padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; letter-spacing: 0.04em; }
+  .dock-action button:disabled { background: #334155; color: #94a3b8; cursor: default; }
+  .dock-action button:not(:disabled):hover { background: #38bdf8; }
+  .up-btn { display: block; width: 100%; text-align: left; background: rgba(14, 165, 233, 0.14);
+    border: 1px solid rgba(125,211,252,0.35); color: #e8f2ff; border-radius: 7px; padding: 7px 10px;
+    margin: 5px 0; cursor: pointer; font-size: 13px; }
+  .up-btn:disabled { opacity: 0.45; cursor: default; }
+  .up-btn .up-name { font-weight: 700; }
+  .up-btn .up-level { float: right; color: #fde68a; font-weight: 700; }
+  .up-btn .up-effect { display: block; font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+  /* Floating action buttons. */
+  #deepBtn { position: fixed; bottom: 170px; left: 50%; transform: translateX(-50%);
+    background: #d97706; padding: 10px 20px; font-size: 14px; z-index: 4; }
+  #deepBtn:hover { background: #f59e0b; }
+  #dockHint { position: fixed; bottom: 170px; left: 50%; transform: translateX(-50%);
+    background: rgba(6, 12, 28, 0.85); border: 1px solid rgba(125,211,252,0.5); color: #bae6fd;
+    border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; z-index: 4; }
+  #dockHint:hover { background: rgba(14, 165, 233, 0.35); }
+
+  /* Title overlay. */
+  #titleOverlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(ellipse at 50% 40%, rgba(30, 58, 95, 0.88), rgba(3, 6, 16, 0.96)); }
+  #titleOverlay h1 { font-size: 46px; font-weight: 800; letter-spacing: 0.1em; color: #fff; }
+  #titleOverlay h1 span { color: #fde68a; }
+  #titleOverlay .subtitle { font-size: 16px; color: #7dd3fc; letter-spacing: 0.28em; margin: 8px 0 22px; }
+  #titleOverlay p { max-width: 560px; font-size: 14px; line-height: 1.7; color: #cbd5e1; }
+  #beginButton { margin-top: 26px; background: #0ea5e9; color: #fff; border: none; border-radius: 10px;
+    padding: 13px 34px; font-size: 17px; font-weight: 800; letter-spacing: 0.1em; cursor: pointer; }
+  #beginButton:hover { background: #38bdf8; }
+  #titleOverlay .keys { margin-top: 20px; font-size: 12px; color: #7d8aa5; line-height: 1.8; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="chartPanel" class="panel">
+  <div id="gameTitle">STARLIGHT DRIFT <span>II</span></div>
+  <div id="solClock">SOL 1.0</div>
+  <div id="chartBar"><div id="chartFill"></div></div>
+  <div id="chartText">CHART 0 / 9</div>
+  <div id="chartList"></div>
+</div>
+
+<div id="resPanel" class="panel">
+  <h2>SHIP'S HOLD</h2>
+  <div id="fuelBar"><div id="fuelFill"></div></div>
+  <div id="fuelText">FUEL 100 / 100 (100%)</div>
+  <div class="res-row"><span class="res-label">ORE</span><span class="res-value" id="resOre">0</span></div>
+  <div class="res-row"><span class="res-label">RELICS</span><span class="res-value" id="resRelic">0</span></div>
+  <div class="res-row"><span class="res-label">DATA</span><span class="res-value" id="resData">0</span></div>
+  <div class="res-row"><span class="res-label">CREDITS</span><span class="res-value" id="resCredits">30</span></div>
+  <button id="musicBtn">♪ MUSIC ON</button>
+</div>
+
+<div id="logPanel" class="panel">
+  <h2>DISCOVERY LOG</h2>
+  <div id="logList"></div>
+</div>
+
+<div id="contractPanel" class="panel">
+  <h2>EXPEDITION CONTRACTS</h2>
+  <div id="contractList"></div>
+  <div id="controlsHint">W / ↑ thrust &nbsp;·&nbsp; A / D steer &nbsp;·&nbsp; S brake<br>
+    E scan &nbsp;·&nbsp; F dock at Harborlight &nbsp;·&nbsp; click a world to set a beacon<br>
+    M music &nbsp;·&nbsp; ENTER deep space once the chart is complete</div>
+</div>
+
+<div id="banner" class="hidden">
+  <div id="bannerTitle"></div>
+  <div id="bannerSub"></div>
+</div>
+
+<button id="deepBtn" class="hidden">✦ ENTER DEEP SPACE</button>
+<button id="dockHint" class="hidden">⚓ DOCK AT HARBORLIGHT — press F</button>
+
+<div id="dockPanel" class="panel hidden">
+  <button id="dockClose" title="Undock">✕</button>
+  <h2>⚓ HARBORLIGHT STATION</h2>
+  <div class="dock-action"><span id="refuelCost">Refuel</span><button id="refuelBtn">REFUEL</button></div>
+  <div class="dock-action"><span id="sellInfo">No ore in the hold</span><button id="sellBtn">SELL ORE</button></div>
+  <div style="margin-top:10px"><h2>UPGRADES</h2></div>
+  <button class="up-btn" id="upEngine"><span class="up-name">Ion Engine</span><span class="up-level"></span><span class="up-effect"></span></button>
+  <button class="up-btn" id="upTank"><span class="up-name">Fuel Tank</span><span class="up-level"></span><span class="up-effect"></span></button>
+  <button class="up-btn" id="upScanner"><span class="up-name">Deep Scanner</span><span class="up-level"></span><span class="up-effect"></span></button>
+</div>
+
+<div id="titleOverlay">
+  <h1>STARLIGHT DRIFT <span>II</span></h1>
+  <div class="subtitle">THE FAR LANTERNS</div>
+  <p>Fly the survey skiff <b>Firefly</b> across the Lantern Belt — nine worlds in three
+  rings around the star Vella. Scan them, mine their reefs, take contracts from the
+  Harborlight board, and spend what you earn on a better engine, a bigger tank, a
+  deeper scanner. Chart all nine, and deep space opens: new signals keep answering,
+  further and further out. There is no game over here — run dry and Harborlight
+  sends a tug to tow you home.</p>
+  <button id="beginButton">BEGIN THE SURVEY</button>
+  <div class="keys">W / ↑ thrust &nbsp;·&nbsp; A / D steer &nbsp;·&nbsp; S brake &nbsp;·&nbsp; E scan &nbsp;·&nbsp; F dock<br>
+  Click a world on the chart or the map to set a beacon. Fuel is a decision, not a punishment.</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
